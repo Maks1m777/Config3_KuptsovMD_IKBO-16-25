@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Ассемблер УВМ. Этап 1: текст программы -> промежуточное представление (IR)."""
+"""Ассемблер УВМ. Этапы 1–2: текст -> IR -> машинный код."""
 
 import argparse
 import re
@@ -18,10 +18,8 @@ PATTERNS = [
         rf"bswap\s*\(\s*mem\s*\[\s*({NUM})\s*\]\s*\)$")),
 ]
 
-# Порядок захваченных чисел в шаблонах (у bswap сначала C, потом B)
 FIELD_ORDER = {"load": ("B",), "read": ("B",), "write": ("B",), "bswap": ("C", "B")}
 
-# Пределы полей по битовым диапазонам спецификации
 FIELD_MAX = {
     ("load", "B"): (1 << 15) - 1,   # биты 3–17
     ("read", "B"): (1 << 15) - 1,
@@ -29,6 +27,9 @@ FIELD_MAX = {
     ("bswap", "B"): (1 << 22) - 1,
     ("bswap", "C"): (1 << 15) - 1,  # биты 25–39
 }
+
+# Размер команды в байтах по opcode (поле A)
+SIZES = {2: 3, 3: 3, 1: 4, 0: 5}
 
 
 class AsmError(Exception):
@@ -69,29 +70,41 @@ def assemble(text: str) -> list:
     return program
 
 
-def format_ir(program: list) -> str:
-    """IR в формате полей и значений, как в тестах спецификации УВМ."""
-    return "\n".join(
-        "(" + ", ".join(f"{k}={v}" for k, v in i.items()) + ")" for i in program)
+def encode(instr: dict) -> bytes:
+    """IR-команда -> байты: A | B<<3 | C<<25, little-endian."""
+    value = instr["A"] | (instr["B"] << 3) | (instr.get("C", 0) << 25)
+    return value.to_bytes(SIZES[instr["A"]], "little")
+
+
+def encode_program(program: list) -> bytes:
+    return b"".join(map(encode, program))
+
+
+def format_bytes(program: list) -> str:
+    """Байтовый формат, как в тестах спецификации УВМ."""
+    return "\n".join(", ".join(f"0x{b:02X}" for b in encode(i)) for i in program)
 
 
 def main(argv=None) -> int:
-    p = argparse.ArgumentParser(description="Ассемблер УВМ (этап 1: текст -> IR)")
+    p = argparse.ArgumentParser(description="Ассемблер УВМ (этапы 1–2)")
     p.add_argument("source", help="путь к исходному файлу с текстом программы")
-    p.add_argument("output", help="путь к двоичному файлу результата (запись — этап 2)")
+    p.add_argument("output", help="путь к двоичному файлу результата")
     p.add_argument("-t", "--test", action="store_true",
-                   help="режим тестирования: вывести IR на экран")
+                   help="режим тестирования: вывести байты команд на экран")
     args = p.parse_args(argv)
 
     try:
         with open(args.source, encoding="utf-8") as f:
             program = assemble(f.read())
+        with open(args.output, "wb") as f:
+            f.write(encode_program(program))
     except (OSError, AsmError) as e:
         print(f"Ошибка: {e}", file=sys.stderr)
         return 1
 
     if args.test and program:
-        print(format_ir(program))
+        print(format_bytes(program))
+    print(f"Ассемблировано команд: {len(program)}")
     return 0
 
 

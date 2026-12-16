@@ -1,0 +1,16 @@
+acc = 0
+mem[200] = acc
+acc = 256         # 0x00000100
+mem[201] = acc
+acc = 2748        # 0x00000ABC
+mem[202] = acc
+acc = 17185       # 0x00004321
+mem[203] = acc
+acc = 32767
+mem[204] = acc
+acc = 200
+mem[acc + 0] = bswap(mem[200])
+mem[acc + 1] = bswap(mem[201])
+mem[acc + 2] = bswap(mem[202])
+mem[acc + 3] = bswap(mem[203])
+mem[acc + 4] = bswap(mem[204])

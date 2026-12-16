@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from assembler import assemble, encode, encode_program
-from interpreter import DATA_SIZE, VM, InterpreterError, decode, dump_xml, main
+from interpreter import DATA_SIZE, VM, InterpreterError, decode, dump_xml, main, bswap
 
 COPY_ASM = (Path(__file__).parent / "examples" / "copy.asm").read_text(encoding="utf-8")
 VALUES = [11, 22, 33, 44, 55]
@@ -65,6 +65,23 @@ class TestStage3(unittest.TestCase):
         with self.assertRaises(InterpreterError):
             vm.execute({"A": 3, "B": 0})  # адрес вне памяти данных
 
+class TestStage5(unittest.TestCase):
+    TASKS = [
+        ("task.asm", 100, [4660, 255, 32767, 1, 11068],
+         [873594880, 4278190080, 4286513152, 16777216, 1009451008]),
+        ("task2.asm", 200, [0, 256, 2748, 17185, 32767],
+         [0, 65536, 3154771968, 558039040, 4286513152]),
+        ("task3.asm", 300, [2, 4096, 8191, 16384, 32767],
+         [33554432, 1048576, 4280221696, 4194304, 4286513152]),
+    ]
+
+    def test_task_inplace(self):
+        for name, base, before, after in self.TASKS:
+            src = (Path(__file__).parent / "examples" / name).read_text(encoding="utf-8")
+            vm = VM(encode_program(assemble(src)))
+            vm.run()
+            self.assertEqual(list(vm.data[base:base + 5]), after)  # результат в исходном векторе
+            self.assertEqual([bswap(x) for x in after], before)    # bswap — инволюция
 
 if __name__ == "__main__":
     unittest.main()

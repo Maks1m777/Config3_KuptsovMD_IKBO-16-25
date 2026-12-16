@@ -4,8 +4,11 @@ import io
 import os
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
+from pathlib import Path
 
 from assembler import AsmError, assemble, encode, encode_program, format_bytes, main
+from interpreter import DATA_SIZE, VM, InterpreterError, bswap, decode, dump_xml, main
 
 SPEC = """\
 acc = 763
@@ -83,6 +86,37 @@ class TestStage2(unittest.TestCase):
             with contextlib.redirect_stderr(io.StringIO()):
                 rc = main([os.path.join(d, "missing.asm"), os.path.join(d, "p.bin")])
             self.assertEqual(rc, 1)
+
+
+class TestStage4(unittest.TestCase):
+    def test_bswap_alu(self):
+        self.assertEqual(bswap(0x11223344), 0x44332211)
+        self.assertEqual(bswap(0x00001234), 0x34120000)
+        self.assertEqual(bswap(0), 0)
+        self.assertEqual(bswap(0xFFFFFFFF), 0xFFFFFFFF)
+        self.assertEqual(bswap(bswap(0xDEADBEEF)), 0xDEADBEEF)
+
+    def test_bswap_execute(self):
+        vm = VM(encode_program(assemble(
+            "acc = 0x1234\nmem[27] = acc\nacc = 0\nmem[acc + 58] = bswap(mem[27])\n")))
+        vm.run()
+        self.assertEqual(vm.data[58], 0x34120000)
+        self.assertEqual(vm.data[27], 0x1234)  # источник не изменён
+        self.assertEqual(vm.acc, 0)            # аккумулятор не меняется
+
+    def test_bswap_program(self):
+        src = (Path(__file__).parent / "examples" / "bswap.asm").read_text(encoding="utf-8")
+        vm = VM(encode_program(assemble(src)))
+        vm.run()
+        self.assertEqual(vm.data[58], 873594880)
+        self.assertEqual(vm.data[59], 4660)
+        self.assertEqual(vm.executed, 5)
+
+    def test_bswap_addr_error(self):
+        vm = VM(b"")
+        vm.acc = DATA_SIZE
+        with self.assertRaises(InterpreterError):
+            vm.execute({"A": 0, "B": 0, "C": 0})
 
 
 if __name__ == "__main__":

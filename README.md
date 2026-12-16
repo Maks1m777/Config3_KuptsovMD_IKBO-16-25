@@ -50,6 +50,25 @@ A=1 — 4 байта, A=0 — 5 байт.
 </memory>
 ```
 
+## ALU (этап 4)
+
+`bswap()` (A=0): читает `mem[B]`, переставляет байты 32-битного слова
+(`0x11223344 → 0x44332211`) и записывает результат в `mem[acc + C]`;
+аккумулятор не изменяется. Адрес результата проверяется на диапазон.
+
+Тестовая программа `examples/bswap.asm`:
+`mem[27] = 0x00001234`; `mem[58] = bswap(mem[27]) = 0x34120000` (873594880);
+`mem[59] = bswap(mem[58]) = 0x00001234` (4660).
+
+```
+$ python assembler.py examples/bswap.asm bswap.bin
+Ассемблировано команд: 5
+$ python interpreter.py bswap.bin dump.xml 58 59
+Выполнено команд: 5
+```
+
+Автотесты: `python -m unittest -v` (19 тестов).
+
 ## Тесты
 
 Спецификация: `python assembler.py examples/spec.asm program.bin --test` →

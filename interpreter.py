@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Интерпретатор УВМ. Этап 3: цикл интерпретации, память, базовые команды."""
+"""Интерпретатор УВМ. Этапы 3–4: цикл интерпретации, память, базовые команды, ALU."""
 
 import argparse
 import sys
@@ -11,6 +11,9 @@ from assembler import SIZES
 DATA_SIZE = 1 << 22        # адресное пространство данных (поле B, биты 3–24)
 WORD_MASK = 0xFFFFFFFF     # разрядность ячейки данных — 32 бита
 
+def bswap(value: int) -> int:
+    """ALU: перестановка байтов 32-битного слова (0x11223344 -> 0x44332211)."""
+    return int.from_bytes(value.to_bytes(4, "little"), "big")
 
 class InterpreterError(Exception):
     """Ошибка выполнения программы УВМ."""
@@ -58,8 +61,12 @@ class VM:
             self.acc = self.data[addr]
         elif a == 1:                  # запись: mem[B] = acc
             self.data[instr["B"]] = self.acc & WORD_MASK
+        elif a == 0:                  # bswap: mem[acc + C] = bswap(mem[B])
+            addr = self.acc + instr["C"]
+            self.check_addr(addr)
+            self.data[addr] = bswap(self.data[instr["B"]])
         else:
-            raise InterpreterError("команда bswap() будет реализована на этапе 4")
+            raise InterpreterError(f"неизвестный opcode A={a}")
 
     def run(self):
         while self.pc < len(self.code):
